@@ -1,0 +1,30 @@
+{
+  "v1_baseline": {
+    "val": {
+      "n": 36,
+      "accuracy": 0.6111,
+      "macro_f1": 0.5641,
+      "drainage_recall": 0.0
+    },
+    "test": {
+      "n": 51,
+      "accuracy": 0.451,
+      "macro_f1": 0.4643,
+      "drainage_recall": 0.0
+    }
+  },
+  "v2_discriminative": {
+    "val": {
+      "n": 36,
+      "accuracy": 0.8333,
+      "macro_f1": 0.7917,
+      "drainage_recall": 0.0
+    },
+    "test": {
+      "n": 51,
+      "accuracy": 0.7059,
+      "macro_f1": 0.7034,
+      "drainage_recall": 0.0
+    }
+  }
+}

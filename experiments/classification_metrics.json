@@ -1,0 +1,95 @@
+{
+  "n": 87,
+  "top1_accuracy": 0.7356,
+  "macro_f1": 0.7348,
+  "review_rate": 0.1379,
+  "accuracy_auto_accepted": 0.8533,
+  "auto_accept_coverage": 0.8621,
+  "ece": 0.2063,
+  "reliability": [
+    [
+      0.25,
+      0.0,
+      6
+    ],
+    [
+      0.35,
+      0.0,
+      9
+    ],
+    [
+      0.45,
+      0.429,
+      7
+    ],
+    [
+      0.55,
+      0.765,
+      17
+    ],
+    [
+      0.65,
+      1.0,
+      9
+    ],
+    [
+      0.75,
+      1.0,
+      13
+    ],
+    [
+      0.85,
+      1.0,
+      18
+    ],
+    [
+      0.95,
+      1.0,
+      8
+    ]
+  ],
+  "per_class": {
+    "pothole": {
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "support": 12
+    },
+    "garbage": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 12
+    },
+    "water_leak": {
+      "precision": 0.7222,
+      "recall": 0.7222,
+      "f1": 0.7222,
+      "support": 18
+    },
+    "streetlight": {
+      "precision": 1.0,
+      "recall": 0.8,
+      "f1": 0.8889,
+      "support": 15
+    },
+    "drainage": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 15
+    },
+    "footpath": {
+      "precision": 0.8333,
+      "recall": 1.0,
+      "f1": 0.9091,
+      "support": 15
+    }
+  },
+  "robustness_by_degradation": {
+    "orig": 0.7241,
+    "dark": 0.7241,
+    "blur": 0.7586
+  },
+  "mean_confidence": 0.6372
+}

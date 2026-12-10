@@ -1,0 +1,6 @@
+configuration,precision,recall,f1,tp,fp,fn,tn
+visual_only,0.7574,0.8889,0.8179,128,41,16,39
+phash_only,1.0,0.6042,0.7532,87,0,57,80
+geo_only,0.878,1.0,0.9351,144,20,0,60
+visual+geo,0.9846,0.8889,0.9343,128,2,16,78
+visual+phash+geo (proposed),0.9922,0.8819,0.9338,127,1,17,79

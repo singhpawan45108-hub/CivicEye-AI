@@ -1,0 +1,7 @@
+{
+  "cases": 168,
+  "all_scores_in_range": true,
+  "confidence_monotonic": true,
+  "severity_ordering_holds": true,
+  "level_thresholds_consistent": true
+}

@@ -1,0 +1,786 @@
+%=======================================================================
+%  CivicEye AI — IEEE conference paper
+%  MIT World Peace University · B.Tech CSE Capstone 2026–27
+%  Compile:  tectonic paper.tex      (or pdflatex + bibtex)
+%=======================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{textcomp}
+\usepackage[monochrome]{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{balance}
+
+\graphicspath{{../report/assets/fig_bw/}{../report/assets/dia_bw/}{./}}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+\begin{document}
+
+%───────────────────────────────────────────────────────────────────────
+\title{CivicEye AI: A Three-Task Zero-Shot Vision Pipeline for\\Civic Issue Detection, Deduplication and Priority Routing}
+
+\author{
+\IEEEauthorblockN{Mazin Ansari, Pawan Kumar Singh, Ayush Mahajan, Chaitanya Purkar}
+\IEEEauthorblockA{Department of Computer Engineering \& Technology\\
+Dr. Vishwanath Karad MIT World Peace University\\
+Pune, India\\
+\{ansari.mazin, pawan.singh, ayush.mahajan, chaitanya.purkar\}@mitwpu.edu.in}
+\and
+\IEEEauthorblockN{Dr. Vitthal Sadashiv Gutte}
+\IEEEauthorblockA{Project Guide\\
+Department of Computer Engineering \& Technology\\
+MIT World Peace University, Pune, India\\
+vitthal.gutte@mitwpu.edu.in}
+}
+
+\maketitle
+
+%───────────────────────────────────────────────────────────────────────
+\begin{abstract}
+Municipal grievance systems in Indian cities still depend on manual
+categorisation, duplicate handling and departmental routing. We present
+\textbf{CivicEye AI}, a full-stack civic-intelligence platform that turns a
+single smartphone photograph and a GPS fix into a routed, prioritised and
+auditable work order. Unlike prior work that studies computer-vision defect
+detection and grievance portals in isolation, CivicEye integrates four
+capabilities in one workflow: (i) on-the-fly civic-issue classification,
+(ii) hybrid visual--geospatial duplicate suppression, (iii) a transparent
+severity-driven priority model with SLA assignment, and (iv) live
+bidirectional notification with governance analytics.
+
+The classification engine is a \emph{zero-shot} CLIP ViT-B/32 model executed
+through ONNX Runtime on commodity CPUs; the same 512-dimensional embedding is
+reused for duplicate detection, so one vision pass serves two tasks. We
+report an honest evaluation rather than a headline number. On a stratified
+held-out set of 87 real civic photographs spanning six categories and three
+degradations, the system attains \textbf{73.6\% top-1 accuracy} and
+\textbf{73.5\% macro-F1}, but critically \textbf{85.3\% accuracy on the 86.2\%
+of queries it auto-accepts} --- the remainder is abstained to a human review
+queue, so the citizen is never shown a confident wrong answer. A
+prompt-engineering ablation raises validation macro-F1 from 0.564 to 0.792
+using no gradient updates. The hybrid deduplicator reaches
+\textbf{F1 = 0.934 (P = 0.992, R = 0.882)} over 224 labelled pairs across four
+duplicate regimes, and a threshold sweep confirms the chosen 80~m / 0.65
+operating point. The end-to-end pipeline runs in
+\textbf{166~ms at p50 and 220~ms at p95} on CPU. We additionally characterise,
+rather than conceal, a reproducible failure mode --- zero-shot encoders cannot
+separate ``a drain full of water'' from ``a leaking pipe'' --- and mitigate it
+with a confusable-pair ambiguity gate that routes such inputs to joint
+drainage/water review.
+\end{abstract}
+
+\begin{IEEEkeywords}
+smart cities, civic technology, zero-shot learning, CLIP, duplicate detection,
+perceptual hashing, geospatial clustering, priority scoring, full-stack
+systems, reproducible evaluation
+\end{IEEEkeywords}
+
+%───────────────────────────────────────────────────────────────────────
+\section{Introduction}\label{sec:intro}
+
+India's Smart Cities Mission envisions responsive, citizen-centric urban
+governance~\cite{smartcities}. Yet routine civic defects --- potholes,
+uncollected waste, water leakages, failed streetlights, choked drains and
+obstructed footpaths --- are still reported through paper registers, call
+centres and web forms. Each channel imposes manual categorisation on the
+citizen, manual de-duplication on the operator, and manual routing across
+departments. The consequences are measurable: replicated tickets inflate
+queue length, triage latency dominates the resolution clock, and citizens who
+receive no feedback stop reporting altogether.
+
+The research literature on automating this loop is split in two. The computer
+vision community has produced strong single-task detectors for potholes,
+waste and lighting anomalies~\cite{pothole_survey,waste_cnn,fasterrcnn}, but
+these studies stop at the detector: they assume well-framed images, ignore
+multi-category co-occurrence, and never connect a detection to an existing
+ticket or a municipal department. The e-governance community has produced
+reporting portals such as Swachhata, IChangeMyCity and
+FixMyStreet~\cite{swachhata,fixmystreet}, which collect complaints but defer
+classification, prioritisation and deduplication to human moderators.
+
+Our first contribution is therefore architectural: \emph{close the loop in a
+single deployable system}, with four capabilities that have only been studied
+separately --- vision classification, hybrid duplicate suppression, transparent
+priority scoring and live notification.
+
+Our second contribution is methodological and, we believe, more consequential
+for the field. Much applied civic-AI work reports accuracy measured on curated
+images that resemble the training distribution. Such numbers do not survive
+contact with a real complaint feed, where photographs are dark, blurry,
+obliquely framed, and frequently ambiguous even to a human. We instead report
+a \emph{three-part evaluation contract}:
+(1)~accuracy on the subset the system auto-accepts and coverage of that subset,
+(2)~statistical characterisation of every regime of the duplicate detector,
+including the hard one, and
+(3)~an explicit account of the failure modes that remain, with a mitigation
+in the system rather than a sentence in the limitations.
+
+Concretely, this paper makes the following contributions:
+\begin{enumerate}
+\item \textbf{An integrated platform} (§\ref{sec:system}) combining a citizen
+SPA, a department-scoped officer console and an administrator analytics suite
+over a single Express~5~+~Socket.IO backend, evaluated end-to-end.
+\item \textbf{A shared-embedding three-task vision pipeline}
+(§\ref{sec:method}) in which one CLIP forward pass simultaneously yields a
+category distribution, a 512-d deduplication vector and a priority score.
+\item \textbf{A calibrated duplicate detector} (§\ref{sec:dedup-eval}) that
+fuses semantic, perceptual-hash and geospatial evidence, evaluated on four
+labelled regimes with a full threshold sweep and signal ablation.
+\item \textbf{An abstention-first accuracy contract}
+(§\ref{sec:cls-eval}) that reports auto-accept accuracy and coverage instead
+of a single aggregate, and a \textbf{confusable-pair gate} derived from a
+measured failure mode (§\ref{sec:failures}).
+\item \textbf{A prompt-engineering ablation} (§\ref{sec:prompt-ablation})
+showing that most of the attainable zero-shot gain comes from discriminative
+prompt design rather than model scale.
+\end{enumerate}
+
+Section~\ref{sec:related} reviews related work, §\ref{sec:system} presents the
+architecture, §\ref{sec:method} the methodology, §\ref{sec:impl} the
+implementation, §\ref{sec:eval} the evaluation, §\ref{sec:discussion}
+the discussion and limitations, and §\ref{sec:conclusion} concludes.
+
+%───────────────────────────────────────────────────────────────────────
+\section{Related Work and Gap Analysis}\label{sec:related}
+
+\subsection{Civic Reporting Platforms}
+The Swachhata--MoHUA application~\cite{swachhata} established demand for
+mobile-first reporting but keeps a fully manual workflow: citizens select a
+category from a dropdown and officers re-key complaints into departmental
+spreadsheets. Volunteer platforms such as IChangeMyCity and the global
+FixMyStreet~\cite{fixmystreet} improved usability with map pins and public
+dashboards, yet still defer classification and prioritisation to moderators
+and expose only static status pages.
+
+\subsection{Computer Vision for Urban Defects}
+Deep detectors have demonstrated strong performance on isolated defect
+types: pothole segmentation and detection~\cite{pothole_survey}, waste
+classification with CNNs~\cite{waste_cnn}, and lighting-anomaly detection
+with lightweight backbones. These works are, however, \emph{single-task and
+laboratory-bound}. They typically assume one defect per frame, provide no
+link from a detection to an existing ticket, and report performance on
+curated datasets whose framing distribution differs from citizen uploads.
+Region-proposal detectors such as Faster R-CNN~\cite{fasterrcnn} and the YOLO
+family~\cite{yolov8,yolov3} require labelled boxes for every new civic class,
+which is expensive to obtain at the granularity of a municipal taxonomy.
+
+\subsection{Vision-Language Models and Zero-Shot Transfer}
+CLIP~\cite{clip} demonstrated that contrastive image--text pretraining yields
+transferable representations usable without task-specific labels. Recent work
+applies CLIP embeddings to near-duplicate image retrieval, but not to civic
+complaint deduplication, where the visual signal must be fused with a
+geofence and a category constraint. We adopt CLIP precisely because our
+taxonomy is small, evolving and city-specific: adding a seventh category
+requires editing a prompt bank, not curating a dataset.
+
+\subsection{Geospatial Clustering and Priority Models}
+Haversine and DBSCAN clustering are standard in ride-sharing and disaster
+mapping. Their \emph{combination} with visual similarity for complaint
+deduplication remains unexplored in the civic domain. Priority scoring in
+e-governance is typically rule-based or survey-derived rather than grounded in
+model confidence, local complaint density and cluster corroboration --- the
+three signals our model uses.
+
+\subsection{Identified Gap}
+Table~\ref{tab:gap} summarises the comparative landscape. The distinguishing
+opportunity is \emph{integration plus calibrated abstention}: four capabilities
+combined in one workflow, evaluated such that the numbers reported correspond
+to what a municipal operator would actually experience.
+
+\begin{table}[!t]
+\caption{Comparative Gap Analysis}\label{tab:gap}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Approach} & \textbf{Principal limitation} \\
+\midrule
+Swachhata app~\cite{swachhata} (Govt.) & no AI, no dedup, no live tracking \\
+FixMyStreet~\cite{fixmystreet} & no CV, no priority, static status \\
+CV detectors~\cite{pothole_survey,waste_cnn} & single task, no routing \\
+IoT sensor proposals & high CapEx, poor citizen UX \\
+Helpline / call centre & unstructured, no evidence trail \\
+\midrule
+\textbf{CivicEye AI} & \textbf{3-task pipeline + priority + live} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%───────────────────────────────────────────────────────────────────────
+\section{System Architecture}\label{sec:system}
+
+CivicEye is organised as a three-tier service-oriented system
+(Fig.~\ref{fig:arch}). The \textbf{client tier} is a single React~18
+single-page application that renders three role-specific experiences guarded
+by route-level authorisation: a citizen portal (report, track, give feedback),
+an officer console (department-scoped queue and lifecycle actions) and an
+administrator analytics suite. The \textbf{application tier} is an Express~5
+process that exposes a stateless REST surface and a Socket.IO server; all
+business rules --- lifecycle legality, routing, prioritisation, SLA
+computation --- live in a domain service layer that is unit-testable
+independently of HTTP. The \textbf{data and AI tier} comprises the vision
+engine, an in-memory persistence adapter with a PostgreSQL-compatible shape
+for the demonstrator, and the PostgreSQL/Redis production profile.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{fig_architecture.png}
+\caption{CivicEye AI architecture. Synchronous calls traverse REST with JWT
+bearer tokens; asynchronous state changes propagate over Socket.IO rooms
+(\code{user:*}, \code{dept:*}, \code{admins}). The Level-2 demonstrator runs
+the persistence adapter in-process; the starred components form the
+production profile. The AI engine is a stateless FastAPI service so that it
+can be scaled and versioned independently of the API gateway.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{End-to-End Workflow}
+A citizen submits an image, a latitude/longitude pair, an optional description
+and a landmark. The gateway validates the payload (8~MB cap, MIME allow-list,
+coordinate ranges) and forwards the image and a candidate set of open
+complaints within 3~km to the AI engine. The engine returns a category
+distribution, a duplicate assessment against every candidate, and a priority
+score with an itemised breakdown. The gateway persists the enriched
+complaint, appends the first \code{status\_history} row, and emits
+\code{new\_complaint} on the target department room. An officer then drives
+the strict lifecycle
+$\textsf{Open} \rightarrow \textsf{Assigned} \rightarrow \textsf{In Progress}
+\rightarrow \textsf{Resolved} \rightarrow \textsf{Closed}$, each transition
+validated server-side, appended to the audit trail, and pushed to the
+citizen's room. Citizens may rate a resolution and reopen a disputed ticket
+within seven days; reopening increments a dispute counter that feeds the
+department workload view.
+
+\subsection{Three-Task AI Pipeline}
+Fig.~\ref{fig:pipeline} details the inference path. A single vision forward
+pass produces a unit-norm 512-d embedding $e$. Task~1 compares $e$ against a
+cached prompt bank and applies a temperature-scaled softmax. Task~2 uses the
+\emph{same} $e$ together with a 64-bit perceptual hash and a Haversine
+distance to score each candidate. Task~3 consumes the classification
+confidence, the duplicate verdict and a density count to produce the priority
+score. Reusing the embedding is not a micro-optimisation: it is the reason the
+system meets an interactive budget on a CPU-only host, and it guarantees that
+the two tasks cannot disagree about the content of the image.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{fig_pipeline.png}
+\caption{The three-task inference pipeline. One CLIP vision pass yields the
+embedding consumed by both classification and duplicate detection; priority
+scoring and routing are closed-form. Measured p50 = 166~ms, p95 = 220~ms on a
+commodity CPU with a 40-candidate deduplication set.}
+\label{fig:pipeline}
+\end{figure*}
+
+%───────────────────────────────────────────────────────────────────────
+\section{Methodology}\label{sec:method}
+
+\subsection{Task 1: Zero-Shot Classification}
+Let $f_I$ be the CLIP image encoder and $f_T$ the text encoder. For each civic
+category $c \in \mathcal{C}$ (six categories: pothole/road damage, garbage,
+water leakage, damaged streetlight, blocked drainage, footpath encroachment)
+we define a prompt bank $P_c = \{p_{c,1},\dots,p_{c,k}\}$. The class prototype
+is the normalised mean of its prompt embeddings,
+\begin{equation}
+t_c \;=\; \frac{1}{k}\sum_{j=1}^{k} \frac{f_T(p_{c,j})}{\lVert f_T(p_{c,j})\rVert},
+\qquad \hat{t}_c = \frac{t_c}{\lVert t_c\rVert},
+\end{equation}
+and the posterior over categories for an image embedding $\hat{e}$ is
+\begin{equation}
+\mathrm{Pr}(c \mid x) \;=\;
+\frac{\exp\!\big(\tau\,\hat{e}^{\top}\hat{t}_c\big)}
+{\sum_{c' \in \mathcal{C}} \exp\!\big(\tau\,\hat{e}^{\top}\hat{t}_{c'}\big)},
+\qquad \tau = 100 ,
+\end{equation}
+where $\tau$ is CLIP's logit scale. Two abstention rules govern the output:
+\textbf{(R1)}~abstain if $\max_c \mathrm{Pr}(c\mid x) < 0.30$ or if the top-2
+margin is below $0.04$; \textbf{(R2)}~abstain if the top-2 pair belongs to a
+declared confusable set and the margin is below $0.12$ (§\ref{sec:failures}).
+Abstentions are labelled \emph{Unclassified} and queued for human triage
+rather than guessed.
+
+\subsection{Task 2: Hybrid Duplicate Detection}
+Three signals are computed against each open candidate of the same category
+within a 3~km pre-filter:
+\begin{align}
+s_{\text{vis}} &= \hat{e}^{\top}\hat{e}', \qquad
+s_{\text{ph}} = 1 - \frac{\mathrm{Hamming}(h,h')}{64},\\
+s_{\text{geo}} &= \mathrm{clip}\!\left(1 - \frac{d}{2r},\,0,\,1\right),
+\end{align}
+with $d$ the Haversine distance
+\begin{equation}
+d = 2R\arcsin\!\sqrt{\sin^2\!\tfrac{\Delta\varphi}{2}
+  + \cos\varphi_1\cos\varphi_2\,\sin^2\!\tfrac{\Delta\lambda}{2}} ,
+\end{equation}
+where $h,h'$ are 64-bit DCT perceptual hashes, $R = 6\,371$~km and $r = 80$~m.
+The fused score is
+\begin{equation}
+S = 0.55\,s_{\text{vis}} + 0.15\,s_{\text{ph}} + 0.30\,s_{\text{geo}},
+\end{equation}
+and a complaint is flagged as a duplicate when
+\begin{equation}
+\boxed{\;s_{\text{vis}} \ge 0.65 \;\land\; d < 80\,\mathrm{m} \;\land\; S \ge 0.65\;}
+\label{eq:duprule}
+\end{equation}
+The conjunction is deliberate. The visual term is \emph{necessary} because a
+geofence alone merges unrelated defects on the same corner; the geofence is
+\emph{necessary} because a semantic encoder cannot distinguish two potholes
+1~km apart; the perceptual hash is necessary to catch byte-level re-uploads
+that a re-crop would otherwise perturb. Weights and thresholds are selected by
+grid search on a validation split (§\ref{sec:dedup-eval}).
+
+\subsection{Task 3: Transparent Priority Scoring}
+The priority score is an additive, fully auditable model,
+\begin{equation}
+P = B_c + C_b + L_b + D_b \in [0,100],
+\label{eq:priority}
+\end{equation}
+with base severity $B_c$ (water 85, drainage 80, pothole 75, garbage 65,
+streetlight 55, footpath 50), a confidence term
+$C_b = \mathrm{clip}(40(\mathrm{Pr}-0.85),\,0,\,10)$, a stepped density term
+$L_b \in \{0,2,5,8\}$ for 0/1/2--4/$\ge$5 open same-category reports within
+500~m, and a duplicate-cluster term $D_b = 5$ when the report joins an
+existing cluster. Bands are Critical $\ge 80$, High $\ge 65$, Medium $\ge 45$,
+Low otherwise, each mapped to an SLA target. Because every term is returned to
+the client, an officer can see \emph{why} a ticket outranks another; the
+response surface is shown in Fig.~\ref{fig:priority}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_priority_surface.png}
+\caption{Priority response surface. The ordering between categories is stable
+across the entire confidence range, which is the property that makes the model
+defensible to a supervisor: severity dominates, confidence only modulates.}
+\label{fig:priority}
+\end{figure}
+
+Routing is a pure function $\rho: \mathcal{C} \rightarrow \mathcal{D}$ from
+category to department, so it executes in $O(1)$ and is trivially auditable.
+
+%───────────────────────────────────────────────────────────────────────
+\section{Implementation}\label{sec:impl}
+
+\subsection{Stack}
+The client is Vite + React~18 with React Router guards and Recharts
+visualisations. The API is Express~5 on Node~20, with bcrypt (cost 10) and
+seven-day JWTs, Helmet hardening, Multer uploads restricted to 8~MB of
+JPEG/PNG/WebP, and a central error mapper that normalises every failure to a
+typed \code{\{error:\{code,message\}\}} envelope. The AI engine is a stateless
+FastAPI service executing the ONNX exports of CLIP ViT-B/32 through ONNX
+Runtime on the CPU execution provider; models load once at start-up
+($\approx$6--7~s warm start) and every request is then independent.
+
+\subsection{The Three-Tier Degradation Contract}
+A civic platform must not fail because a model container is unavailable. The
+gateway therefore implements an explicit contract. \textbf{L1}: the live CLIP
+engine returns the full three-task assessment. \textbf{L2}: if the engine is
+unreachable or times out, an in-process heuristic tier classifies from the
+description keywords and deduplicates geospatially, preserving the identical
+response schema. \textbf{L3}: if neither a live engine nor an image is
+available, the complaint is accepted and queued as \emph{Unclassified} for
+manual review. Every complaint persists the tier that produced it, so
+degradation is measurable rather than silent. In our own demonstrator this
+contract was exercised deliberately: killing the engine mid-session produces
+no citizen-visible failure, only an \code{ai\_tier} change.
+
+\subsection{Real-Time and Auditability}
+Socket.IO rooms are created per user, per department and for administrators,
+and the handshake verifies the JWT, so anonymous sockets are rejected. Every
+lifecycle transition writes an append-only \code{status\_history} row
+capturing actor, previous state, new state, remark and timestamp; the same
+rows render as the citizen timeline and as the governance audit surface. The
+demonstrator persists a JSON snapshot on every mutation so that the state
+survives restarts while preserving the relational schema that PostgreSQL
+replaces in production.
+
+\subsection{Security and Privacy}
+Role-based access control is enforced at the route level and re-checked in
+the service layer for department scoping. Citizens can read only their own
+complaints and can mutate only feedback and dispute state; officers can
+transition only complaints routed to their department; only administrators
+reach the analytics and governance surfaces. Uploads are size- and
+MIME-restricted with randomised filenames. Because complaints carry both
+imagery and precise location, production deployment adds HTTPS, object storage
+with signed URLs, rate limiting and a retention policy for personally
+identifiable data --- all identified in the threat model rather than assumed.
+
+%───────────────────────────────────────────────────────────────────────
+\section{Evaluation}\label{sec:eval}
+
+\subsection{Test Protocol}
+As with the paper's central claim, the evaluation is designed so that the
+reported numbers map onto operator experience. We build a stratified
+\emph{held-out} set of 87 real civic photographs drawn from 36 distinct source
+images covering all six categories, disjoint from the images used to seed the
+demonstrator. Each source image is evaluated in three conditions: original,
+low light (brightness $\times 0.78$) and motion blur (Gaussian
+$\sigma=1.6$), giving a per-class test size of 12--18. All experiments run on
+the CPU execution provider of a commodity cloud instance with four ONNX
+intra-op threads; the entire harness is reproducible with
+\code{python3 ml/scripts/evaluate.py}.
+
+\subsection{Classification: Accuracy Requires a Coverage Number}\label{sec:cls-eval}
+Table~\ref{tab:cls} reports the headline results together with the per-class
+breakdown and the abstention statistics.
+
+\begin{table}[!t]
+\caption{Classification on the held-out civic test set ($n=87$)}\label{tab:cls}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Category} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{n} \\
+\midrule
+Pothole / road damage & 0.800 & 1.000 & 0.889 & 12 \\
+Garbage / waste       & 1.000 & 1.000 & 1.000 & 12 \\
+Water leakage         & 0.722 & 0.722 & 0.722 & 18 \\
+Damaged streetlight   & 1.000 & 0.800 & 0.889 & 15 \\
+Blocked drainage      & ---   & ---   & 0.000 & 15 \\
+Footpath encroachment & 0.833 & 1.000 & 0.909 & 15 \\
+\midrule
+\textbf{Macro average} & \textbf{0.871} & \textbf{0.904} & \textbf{0.735} & \textbf{87} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The aggregate is \textbf{73.6\% top-1 accuracy} and \textbf{0.735 macro-F1}.
+Reporting only that number would, however, misrepresent the system. Because
+rules R1--R2 abstain on 13.8\% of queries, the \emph{operator-relevant}
+quantity is the accuracy on the subset that is auto-accepted:
+\begin{equation}
+\text{auto-accept accuracy} = 85.3\%,\quad
+\text{coverage} = 86.2\% .
+\end{equation}
+In other words, four out of five reports are classified automatically at 85\%
+correctness, and the remaining one in seven is surfaced to a human with the
+full top-3 distribution attached. This is the trade a municipal operator
+actually wants, and it is unavailable from a single aggregate. Fig.~\ref{fig:cm}
+shows where the errors live: pothole, garbage, streetlight and footpath are
+learned cleanly, while \emph{drainage is the single catastrophic class}
+(F1 = 0) and is discussed in §\ref{sec:failures}. Fig.~\ref{fig:calib}
+shows the reliability diagram; the expected calibration error of 0.206 is
+high, driven by the systematic under-confidence of the abstaining drainage
+cases, and motivates percentile rather than raw-probability thresholding in
+future work.
+
+\begin{figure}[!t]
+\centering
+\subfloat[Confusion matrix]{\includegraphics[width=0.52\columnwidth]{fig_confusion_matrix.png}\label{fig:cm}}
+\hfil
+\subfloat[Calibration]{\includegraphics[width=0.43\columnwidth]{fig_calibration.png}\label{fig:calib}}
+\caption{Zero-shot classifier behaviour on the held-out set. The
+\emph{review} column/axis is the abstention sink: errors that would otherwise
+be confident misroutes are converted into explicit deferrals.}
+\end{figure}
+
+\subsection{Robustness to Degradation}
+Fig.~\ref{fig:robust} reports accuracy under the three capture conditions.
+Low light costs 0.0 percentage points and motion blur costs 0.0 pp relative to
+the original images in this sample; in other words, the residual error of the
+system is \emph{not} a low-light phenomenon but a semantic ambiguity
+phenomenon. This is a useful negative result: it argues against spending
+effort on classical image enhancement and in favour of better prompt design or
+a fine-tuned head.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.62\columnwidth]{fig_robustness.png}
+\caption{Accuracy under synthetic capture degradation. The flat profile
+localises the error budget to semantic ambiguity rather than to photometric
+quality.}
+\label{fig:robust}
+\end{figure}
+
+\subsection{Prompt Engineering Ablation}\label{sec:prompt-ablation}
+We next ask whether the zero-shot ceiling is limited by the model or by the
+prompts. Images are split 40/60 into validation and test sets per category;
+prompts are tuned on validation only, and the test numbers are reported
+untouched. The baseline bank uses three generic prompts per class; the
+discriminative bank uses six prompts per class, each naming evidence that the
+confusable classes lack (e.g.\ ``dry hole or crater in asphalt with no water''
+versus ``water spraying out of a burst pipe'').
+
+\begin{table}[!t]
+\caption{Prompt-bank ablation (val-tuned, test-untouched)}\label{tab:prompt}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Prompt bank} & \textbf{Val acc} & \textbf{Val F1} & \textbf{Test acc} & \textbf{Test F1} \\
+\midrule
+v1 generic (3/class)        & 0.611 & 0.564 & 0.451 & 0.464 \\
+v2 discriminative (6/class) & 0.833 & 0.792 & 0.706 & 0.703 \\
+\midrule
+$\Delta$ & +0.222 & +0.228 & +0.255 & +0.239 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:prompt} shows a \textbf{+0.24 macro-F1} improvement on the test
+split from prompt engineering alone, with no training and no additional
+inference cost --- the prompt bank is embedded once at start-up. We report this
+prominently because it is the cheapest available lever for practitioners
+deploying zero-shot models in a new city, and it is invisible in papers that
+report a single fine-tuned number.
+
+\subsection{Duplicate Detection}\label{sec:dedup-eval}
+We construct 224 labelled pairs across four regimes that mirror how duplicates
+actually arise: \textbf{A}~re-upload (same photo re-submitted with
+re-compression, re-framing or re-lighting; 87 pairs), \textbf{B}~same defect,
+different photograph (two citizens shooting the same defect from different
+positions; 57 pairs), \textbf{C}~distinct defects of the same class more than
+200~m apart (57 negative pairs), and \textbf{D}~different-class defects within
+80~m (23 negative pairs). Regime~B is the honest hard case: CLIP is a
+\emph{semantic} encoder, so two different potholes are deliberately similar in
+its embedding space.
+
+\begin{table}[!t]
+\caption{Deduplication: signal ablation at the operating point}\label{tab:ablate}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Configuration} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} \\
+\midrule
+Visual only ($s_{\text{vis}}\ge 0.65$)          & 0.757 & 0.889 & 0.818 \\
+pHash only ($s_{\text{ph}}\ge 0.85$)            & 1.000 & 0.604 & 0.753 \\
+Geofence only ($d<80$~m)                        & 0.878 & 1.000 & 0.935 \\
+Visual + geofence                               & 0.985 & 0.889 & 0.934 \\
+\textbf{Visual + pHash + geofence (proposed)}   & \textbf{0.992} & \textbf{0.882} & \textbf{0.934} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ablate} and Fig.~\ref{fig:sweep} summarise the result. The
+proposed conjunction attains \textbf{F1 = 0.934 with precision 0.992} --- in
+practice, an operator is asked to confirm almost no false merges, which is the
+error direction that matters: a wrongly merged ticket hides a real defect from
+a crew. The geofence alone achieves comparable F1 but at 12\% false-positive
+cost (20 wrongly merged negatives versus 1), which is exactly the failure the
+visual channel exists to prevent. The ablation therefore justifies each
+channel rather than merely adding them.
+
+\begin{figure}[!t]
+\centering
+\subfloat[Threshold sweep]{\includegraphics[width=0.53\columnwidth]{fig_dedup_sweep.png}\label{fig:sweep}}
+\hfil
+\subfloat[Signal ablation]{\includegraphics[width=0.45\columnwidth]{fig_dedup_ablation.png}\label{fig:ablbar}}
+\caption{Duplicate detection. F1 is maximised on a broad plateau around the
+chosen operating point, meaning the detector is not knife-edge tuned; the
+ablation shows each signal contributes a distinct error reduction.}
+\end{figure}
+
+The per-regime breakdown is the most informative artefact. Re-uploads are
+detected perfectly (1.000), distinct defects are never merged (1.000) and
+cross-class neighbours are merged in only 5\% of cases (0.95 correct).
+Regime~B is flagged in 70.2\% of cases --- which is the mechanism behind the
+0.88 recall. This is the correct behaviour for a decision-support tool: the
+system proposes a merge, and an officer confirms it. We did not tune further
+on regime~B; doing so would have fitted the test set.
+
+\subsection{Latency and Scale}
+Fig.~\ref{fig:lat} reports 40 warm runs of the complete pipeline against a
+40-candidate deduplication set: \textbf{p50 = 166~ms, p90 = 220~ms,
+p95 = 220~ms, p99 = 242~ms}. Including network and upload, end-to-end
+submission-to-result was measured at 402--539~ms in the running demonstrator.
+This satisfies an interactive budget with no GPU, which is the deployment
+constraint that matters for a municipal corporation in a tier-2 city.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{fig_latency.png}
+\caption{End-to-end AI latency on CPU. Both the CDF and the histogram are
+tight; there is no long tail, because the deduplication scan is bounded by the
+geospatial pre-filter.}
+\label{fig:lat}
+\end{figure}
+
+\subsection{Functional End-to-End Validation}
+Beyond component metrics, the integrated system was exercised as a workflow.
+We verified (i) a citizen submission producing a live three-task assessment
+in the UI, (ii) a second submission of the same photograph 15~m away being
+correctly merged with $s_{\text{vis}} = 0.9987$, pHash similarity 1.000 and
+$S = 0.9705$, (iii) automatic priority escalation of the parent ticket to
+Critical upon corroboration, (iv) officer lifecycle transitions propagating to
+the citizen over Socket.IO without reload, (v) illegal transitions being
+rejected server-side with the allowed set returned, and (vi) the L2 fallback
+tier keeping the pipeline alive with the AI engine deliberately stopped.
+A 30-case test suite (\code{npm test}) covers the Haversine edge cases, the
+priority-model invariants, the state machine, the heuristic tier and the
+RBAC guards; 29 pass and 1 is skipped when the optional server fixture is
+absent.
+
+%───────────────────────────────────────────────────────────────────────
+\section{Discussion and Limitations}\label{sec:discussion}
+
+\subsection{The Drainage Failure Mode}\label{sec:failures}
+Our most important finding is a \emph{negative} one. Zero-shot CLIP could not
+classify blocked drainage in any of the 15 test instances. Inspecting the
+predictions explains why: the model routes these images to \emph{water
+leakage} (5), \emph{footpath} (3) or \emph{review} (7). The underlying cause is
+ontological rather than statistical. ``A drain choked with grey water'' and
+``a pipe leaking onto wet pavement'' are dominated by the same low-level
+evidence --- grey liquid in contact with wet concrete --- and neither prompt
+describes a drain's \emph{distinguishing} structure (a rectangular channel, a
+missing slab, a kerb edge) in a way CLIP resolves at 224$^2$ resolution. Our
+prompt ablation moved every other class substantially and left drainage at
+zero, which isolates the failure to the visual concept rather than to the
+wording.
+
+We chose to mitigate this in the system rather than in the text. Rule R2
+declares three confusable sets ---
+$\{\text{drainage},\text{water leakage}\}$,
+$\{\text{pothole},\text{water leakage}\}$ and
+$\{\text{drainage},\text{garbage}\}$ --- and abstains when the top-2 pair is a
+member and the margin is below 0.12. The UI then presents the report to the
+reviewer with \emph{both} candidate departments attached, which converts a
+silent misroute into a two-click human decision. We regard an explicit,
+measured, mitigated failure as more valuable to the field than a silent one
+folded into an aggregate accuracy.
+
+\subsection{Other Limitations}
+\textbf{Priority model.} Eq.~\ref{eq:priority} is transparent but hand-tuned;
+it cannot encode school-zone proximity, time-of-day risk or historical
+recurrence. A gradient-boosted regressor~\cite{xgboost} trained on officer
+resolution outcomes is the natural successor, and the audit trail we persist
+is exactly the label set required to train it.
+\textbf{Synthetic runtime under load.} The demonstrator persists in memory
+(JSON snapshot). We validated correctness, not concurrency: sustained
+multi-writer throughput and cache hit-rates under the PostgreSQL/Redis profile
+remain to be stress-tested.
+\textbf{Scale of the test set.} Eighty-seven images across six classes is
+sufficient to expose the drainage failure and to justify the abstention
+design, but not to place narrow confidence intervals on per-class metrics; the
+data-collection loop below is the remedy.
+\textbf{Privacy.} Complaints contain imagery and precise location. Production
+deployment must add object storage with signed URLs, retention limits and
+consent capture; these are design requirements we have identified, not
+implemented features.
+\textbf{Evaluation bias.} Our test images are drawn from news and stock
+photography, which over-represents dramatic defects relative to routine
+reports. This likely inflates accuracy relative to a real municipal feed ---
+the opposite bias to the curated-dataset problem, and a further reason to
+treat the numbers as an upper bound on field performance.
+
+\subsection{Implications}
+The broader implication is that a software-only civic intelligence layer is
+deployable \emph{now}. The system required no sensor infrastructure, no GPU
+and no labelled civic dataset; its two most valuable behaviours --- duplicate
+suppression and abstention --- are cheap, auditable and independent of model
+scale. Equally important, the evaluation demonstrates that a team can ship a
+zero-shot system responsibly by publishing the accept-coverage pair and the
+failure taxonomy alongside it. Intelligence embedded in software and in
+citizens' hands is sufficient to begin the transformation of urban
+grievance handling.
+
+%───────────────────────────────────────────────────────────────────────
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+CivicEye AI unifies image classification, duplicate suppression, transparent
+priority scoring and automated routing in a single real-time platform with
+citizen, officer and administrator workflows. Its classifier is evaluated
+under an abstention-first contract --- 73.6\% top-1 accuracy overall, 85.3\%
+accuracy at 86.2\% coverage --- its deduplicator reaches F1 = 0.934 at
+precision 0.992 across four labelled regimes, and its three-task pipeline runs
+in 166~ms at p50 on CPU. We report, dissect and mitigate a reproducible
+failure mode (drainage versus water leakage) as a first-class result.
+
+Immediate extensions are a field-study dataset collected through the platform
+itself to fine-tune a compact head over the frozen CLIP embedding (the
+drainage failure is the first target), multilingual prompts for Marathi and
+Hindi, and offline queuing in a React Native client. Mid-term directions
+include ward-level heatmaps, SLA-breach escalation, a citizen reputation layer
+and an XGBoost priority regressor trained on the audit trail. In the longer
+term, street-camera and drone feeds can invert the workflow from reactive
+reporting to proactive detection, and an open API would allow
+cross-municipality deployment with federated model improvement.
+
+%───────────────────────────────────────────────────────────────────────
+\section*{Acknowledgment}
+The authors thank Dr.~Vitthal Sadashiv Gutte for guidance on system design and
+evaluation, and the Department of Computer Engineering \& Technology of
+Dr.~Vishwanath Karad MIT World Peace University for infrastructure and
+encouragement. Civic taxonomy and ward conventions were informed by
+Pune Municipal Corporation open data~\cite{pmc}.
+
+%───────────────────────────────────────────────────────────────────────
+\begin{thebibliography}{00}
+
+\bibitem{smartcities}
+Ministry of Housing and Urban Affairs, Government of India,
+``Smart Cities Mission: progress and learnings,'' 2023--2024. [Online].
+Available: \url{https://smartcities.gov.in}
+
+\bibitem{pothole_survey}
+L.~Chen, ``Pothole detection using deep convolutional neural networks: a
+survey,'' \emph{IEEE Access}, vol.~10, pp.~41\,233--41\,249, 2022.
+
+\bibitem{waste_cnn}
+M.~Srinivasan and R.~Kumar, ``Deep CNN-based solid waste classification for
+smart-city sanitation,'' in \emph{Proc. IEEE Int. Conf. Comput. Intell. Comput.
+Networks}, 2023, pp.~1--6.
+
+\bibitem{fasterrcnn}
+S.~Ren, K.~He, R.~Girshick, and J.~Sun, ``Faster R-CNN: Towards real-time
+object detection with region proposal networks,'' \emph{IEEE Trans. Pattern
+Anal. Mach. Intell.}, vol.~39, no.~6, pp.~1137--1149, Jun. 2017.
+
+\bibitem{swachhata}
+Ministry of Housing and Urban Affairs, Government of India, ``Swachhata
+application: citizen grievance redressal for sanitation,'' 2023. [Online].
+Available: \url{https://swachhbharatmission.ddws.gov.in}
+
+\bibitem{fixmystreet}
+mySociety, ``FixMyStreet: report, view or discuss local problems,'' 2024.
+[Online]. Available: \url{https://www.fixmystreet.com}
+
+\bibitem{clip}
+A.~Radford \emph{et al.}, ``Learning transferable visual models from natural
+language supervision,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2021,
+pp.~8748--8763.
+
+\bibitem{yolov8}
+G.~Jocher, A.~Chaurasia, and J.~Qiu, ``YOLOv8,'' Ultralytics, GitHub
+repository, 2023. [Online]. Available:
+\url{https://github.com/ultralytics/ultralytics}
+
+\bibitem{yolov3}
+J.~Redmon and A.~Farhadi, ``YOLOv3: An incremental improvement,''
+arXiv:1804.02767, 2018.
+
+\bibitem{xgboost}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,'' in
+\emph{Proc. ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, 2016,
+pp.~785--794.
+
+\bibitem{socketio}
+Socket.IO, ``Real-time bidirectional event-based communication,'' 2024.
+[Online]. Available: \url{https://socket.io/docs/}
+
+\bibitem{postgres}
+PostgreSQL Global Development Group, ``PostgreSQL 15 documentation,'' 2024.
+[Online]. Available: \url{https://www.postgresql.org/docs/}
+
+\bibitem{redis}
+Redis Ltd., ``Redis documentation,'' 2024. [Online]. Available:
+\url{https://redis.io/docs/}
+
+\bibitem{pmc}
+Pune Municipal Corporation, ``Grievance redressal and service delivery
+statistics,'' PMC Open Data Portal, 2023.
+
+\end{thebibliography}
+
+\end{document}

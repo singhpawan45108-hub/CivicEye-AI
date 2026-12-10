@@ -1,0 +1,30 @@
+{
+  "name": "civiceye-ai",
+  "version": "2.0.0",
+  "private": true,
+  "description": "CivicEye AI — AI-powered smart civic issue detection and management system (MIT-WPU B.Tech Capstone 2026-27)",
+  "author": "Mazin Ansari, Pawan Kumar Singh, Ayush Mahajan, Chaitanya Purkar",
+  "license": "MIT",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm --workspace server run dev",
+    "dev:client": "npm --workspace client run dev",
+    "build": "npm --workspace client run build",
+    "start": "npm --workspace server run start",
+    "seed": "npm --workspace server run seed",
+    "test": "npm --workspace server run test",
+    "ai:install": "python3 -m pip install -r ai-engine/requirements.txt",
+    "ai:run": "python3 ai-engine/app/main.py",
+    "demo": "bash scripts/demo.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "n_pairs": 224,
+  "positives": 144,
+  "negatives": 80,
+  "best_grid_point": {
+    "radius": 80,
+    "visual_th": 0.55,
+    "combined_th": 0.6,
+    "precision": 0.9392,
+    "recall": 0.9653,
+    "f1": 0.9521,
+    "tp": 139,
+    "fp": 9,
+    "fn": 5,
+    "tn": 71
+  },
+  "operating_point": {
+    "radius": 80,
+    "visual_th": 0.65,
+    "combined_th": 0.65
+  },
+  "operating_metrics": {
+    "precision": 0.9922,
+    "recall": 0.8819,
+    "f1": 0.9338,
+    "tp": 127,
+    "fp": 1,
+    "fn": 17,
+    "tn": 79
+  },
+  "ablations": {
+    "visual_only": {
+      "precision": 0.7574,
+      "recall": 0.8889,
+      "f1": 0.8179,
+      "tp": 128,
+      "fp": 41,
+      "fn": 16,
+      "tn": 39
+    },
+    "phash_only": {
+      "precision": 1.0,
+      "recall": 0.6042,
+      "f1": 0.7532,
+      "tp": 87,
+      "fp": 0,
+      "fn": 57,
+      "tn": 80
+    },
+    "geo_only": {
+      "precision": 0.878,
+      "recall": 1.0,
+      "f1": 0.9351,
+      "tp": 144,
+      "fp": 20,
+      "fn": 0,
+      "tn": 60
+    },
+    "visual+geo": {
+      "precision": 0.9846,
+      "recall": 0.8889,
+      "f1": 0.9343,
+      "tp": 128,
+      "fp": 2,
+      "fn": 16,
+      "tn": 78
+    },
+    "visual+phash+geo (proposed)": {
+      "precision": 0.9922,
+      "recall": 0.8819,
+      "f1": 0.9338,
+      "tp": 127,
+      "fp": 1,
+      "fn": 17,
+      "tn": 79
+    }
+  },
+  "by_regime": {
+    "cross_class_far": {
+      "pairs": 3,
+      "flagged_rate": 0.0,
+      "expects": "keep_separate",
+      "correct": 1.0
+    },
+    "cross_class_near": {
+      "pairs": 20,
+      "flagged_rate": 0.05,
+      "expects": "keep_separate",
+      "correct": 0.95
+    },
+    "distinct_far_same_class": {
+      "pairs": 57,
+      "flagged_rate": 0.0,
+      "expects": "keep_separate",
+      "correct": 1.0
+    },
+    "re_upload": {
+      "pairs": 87,
+      "flagged_rate": 1.0,
+      "expects": "merge",
+      "correct": 1.0
+    },
+    "same_defect_diff_photo": {
+      "pairs": 57,
+      "flagged_rate": 0.702,
+      "expects": "merge",
+      "correct": 0.702
+    }
+  },
+  "top10_grid": [
+    {
+      "radius": 80,
+      "visual_th": 0.55,
+      "combined_th": 0.6,
+      "precision": 0.9392,
+      "recall": 0.9653,
+      "f1": 0.9521,
+      "tp": 139,
+      "fp": 9,
+      "fn": 5,
+      "tn": 71
+    },
+    {
+      "radius": 100,
+      "visual_th": 0.55,
+      "combined_th": 0.6,
+      "precision": 0.9392,
+      "recall": 0.9653,
+      "f1": 0.9521,
+      "tp": 139,
+      "fp": 9,
+      "fn": 5,
+      "tn": 71
+    },
+    {
+      "radius": 120,
+      "visual_th": 0.55,
+      "combined_th": 0.6,
+      "precision": 0.9392,
+      "recall": 0.9653,
+      "f1": 0.9521,
+      "tp": 139,
+      "fp": 9,
+      "fn": 5,
+      "tn": 71
+    },
+    {
+      "radius": 150,
+      "visual_th": 0.55,
+      "combined_th": 0.6,
+      "precision": 0.9392,
+      "recall": 0.9653,
+      "f1": 0.9521,
+      "tp": 139,
+      "fp": 9,
+      "fn": 5,
+      "tn": 71
+    },
+    {
+      "radius": 80,
+      "visual_th": 0.55,
+      "combined_th": 0.65,
+      "precision": 0.9708,
+      "recall": 0.9236,
+      "f1": 0.9466,
+      "tp": 133,
+      "fp": 4,
+      "fn": 11,
+      "tn": 76
+    },
+    {
+      "radius": 100,
+      "visual_th": 0.55,
+      "combined_th": 0.65,
+      "precision": 0.9708,
+      "recall": 0.9236,
+      "f1": 0.9466,
+      "tp": 133,
+      "fp": 4,
+      "fn": 11,
+      "tn": 76
+    },
+    {
+      "radius": 120,
+      "visual_th": 0.55,
+      "combined_th": 0.65,
+      "precision": 0.9708,
+      "recall": 0.9236,
+      "f1": 0.9466,
+      "tp": 133,
+      "fp": 4,
+      "fn": 11,
+      "tn": 76
+    },
+    {
+      "radius": 150,
+      "visual_th": 0.55,
+      "combined_th": 0.65,
+      "precision": 0.9708,
+      "recall": 0.9236,
+      "f1": 0.9466,
+      "tp": 133,
+      "fp": 4,
+      "fn": 11,
+      "tn": 76
+    },
+    {
+      "radius": 80,
+      "visual_th": 0.6,
+      "combined_th": 0.6,
+      "precision": 0.9571,
+      "recall": 0.9306,
+      "f1": 0.9437,
+      "tp": 134,
+      "fp": 6,
+      "fn": 10,
+      "tn": 74
+    },
+    {
+      "radius": 100,
+      "visual_th": 0.6,
+      "combined_th": 0.6,
+      "precision": 0.9571,
+      "recall": 0.9306,
+      "f1": 0.9437,
+      "tp": 134,
+      "fp": 6,
+      "fn": 10,
+      "tn": 74
+    }
+  ]
+}

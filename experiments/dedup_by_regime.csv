@@ -1,0 +1,6 @@
+regime,pairs,flagged_rate,criterion,correct
+cross_class_far,3,0.0,keep_separate,1.0
+cross_class_near,20,0.05,keep_separate,0.95
+distinct_far_same_class,57,0.0,keep_separate,1.0
+re_upload,87,1.0,merge,1.0
+same_defect_diff_photo,57,0.702,merge,0.702

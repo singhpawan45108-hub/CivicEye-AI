@@ -1,0 +1,5 @@
+bank,split,n,accuracy,macro_f1,drainage_recall
+v1_baseline,val,36,0.6111,0.5641,0.0
+v1_baseline,test,51,0.451,0.4643,0.0
+v2_discriminative,val,36,0.8333,0.7917,0.0
+v2_discriminative,test,51,0.7059,0.7034,0.0
